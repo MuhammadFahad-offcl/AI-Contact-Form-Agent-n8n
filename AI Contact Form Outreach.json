@@ -1,0 +1,706 @@
+{
+  "name": "AI Contact Form Outreach — v6",
+  "nodes": [
+    {
+      "parameters": {
+        "method": "POST",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"url\": \"{{ $json.url }}\",\n  \"wait_extra_ms\": 0\n}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 45000
+        }
+      },
+      "id": "c8c25d5a-a07a-4ec3-ab28-780d23571476",
+      "name": "Step 1: Scrape Form",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        -1232,
+        336
+      ],
+      "retryOnFail": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.status }}",
+              "value2": "FORM_DISCOVERED"
+            }
+          ]
+        }
+      },
+      "id": "85efd8c7-7da0-4cfa-aea7-46dd3d8d654f",
+      "name": "Form Found?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        -1056,
+        -16
+      ],
+      "notes": "Only proceed if FORM_DISCOVERED. All other statuses go to Sheets logging."
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": "",
+          "cachedResultUrl": ""
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=You are an AI assistant filling out a website contact form on behalf of a business.\nRespond ONLY with a valid JSON object.\nNo markdown fences. No explanation. No extra text before or after the JSON.\nKeys must exactly match the semantic values from the fields array.\nRequired fields listed in required_fields MUST always be included.\nDo not add keys that are not present in the form fields array.\n\ninstruction: \"Fill the form fields using sender details. \nReturn ONLY a valid JSON object. \nKeys must match the semantic values OR the label text exactly as shown in fields array.\nFor unknown semantic fields use the label as the key.\nFor select fields choose the most relevant option from the options list.\nMake the message natural and specific to this type of business.\nNo markdown, no explanation, no extra keys.\"",
+              "role": "system"
+            },
+            {
+              "content": "=={{ JSON.stringify({\n  form: {\n    page_url: $json.scrape_summary.page_url,\n    platform: $json.scrape_summary.platform,\n    field_count: $json.scrape_summary.field_count,\n    fields: $json.scrape_summary.fields,\n    required_fields: $json.scrape_summary.required_fields,\n    submit_buttons: $json.scrape_summary.submit_buttons\n  },\n  sender: {\n    first_name: $json.first_name,\n    last_name: $json.last_name,\n    email: $json.email,\n    phone: $json.phone,\n    company: $json.company,\n    message_template: $json.message_template\n  },\n  instruction: \"Return ONLY a valid JSON object with these exact keys: first_name, last_name, email, message. Use sender details to fill them. Make the message natural and specific to an architecture business. No markdown, no explanation, no extra keys.\"\n}) }}"
+            }
+          ]
+        },
+        "options": {
+          "maxTokens": 600,
+          "temperature": 0.3
+        }
+      },
+      "id": "62a73304-843c-4890-8505-86879d0fd24f",
+      "name": "Step 2: LLM Field Mapping",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1,
+      "position": [
+        -608,
+        -144
+      ],
+      "retryOnFail": true,
+      "notes": "GPT-4o-mini receives only scrape_summary (~400 tokens). Returns field_mapping JSON."
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.item.json.message?.content \n         || $input.item.json.choices?.[0]?.message?.content \n         || '';\n\nlet parsed;\ntry {\n  const clean = raw\n    .replace(/```json\\s*/gi, '')\n    .replace(/```\\s*/gi, '')\n    .trim();\n  parsed = JSON.parse(clean);\n} catch(e) {\n  parsed = {};\n}\n\n// Make sure field_mapping is an OBJECT not a string\nreturn [{ \n  json: { \n    field_mapping: parsed  // ← plain object, no JSON.stringify()\n  } \n}];"
+      },
+      "id": "ff8a7f9a-771e-4975-b7c5-ea5945d9229d",
+      "name": "Parse LLM JSON",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -256,
+        -112
+      ],
+      "executeOnce": false,
+      "retryOnFail": true,
+      "notes": "Strips markdown fences, handles malformed LLM output gracefully"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "url",
+              "value": "={{ $('Edit Fields').item.json.url }}"
+            },
+            {
+              "name": "field_mapping",
+              "value": "={{ JSON.stringify($('Parse LLM JSON').item.json.field_mapping) }}"
+            },
+            {
+              "name": "controls",
+              "value": "={{ JSON.stringify($('Edit Fields').item.json.controls) }}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 60000
+        }
+      },
+      "id": "5e769946-a4a9-44a8-becd-4a9159357962",
+      "name": "Step 3: Submit Form",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        -32,
+        -112
+      ],
+      "retryOnFail": true
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "id": "4715b86d-1251-4bb2-ad95-d05915aaac5f",
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "SUCCESS_CONFIRMED",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "success"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "id": "21bc0e2f-cbd3-4a9e-93ab-ee565497ebd3",
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "SUBMISSION_UNCERTAIN",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "uncertain"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "id": "11d72763-bb21-47e9-a59f-5b1b31bfcfb6",
+                    "leftValue": "",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "rate_limited"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "id": "d487207c-39f8-41f4-bfe9-7c6550eb95a7",
+                    "leftValue": "",
+                    "rightValue": "FORM_NOT_FOUND, BOT_PROTECTION, VALIDATION_FAILED",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "captcha"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b14fb437-a94d-4309-84ed-35fe5dc8a4fd",
+      "name": "Route by Status",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [
+        192,
+        -144
+      ],
+      "notes": "Routes SUCCESS/UNCERTAIN/RATE_LIMITED/CAPTCHA. All others fall through to Sheets as failures."
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": "",
+          "cachedResultUrl": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": "",
+          "cachedResultUrl": ""
+        }
+      },
+      "id": "e09cc39c-432f-475f-9128-6634e1df1ff0",
+      "name": "Log Success to Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        368,
+        -416
+      ],
+      "retryOnFail": true
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Form Submission Log"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "0ef7ab2d-e7cc-458b-9006-db46f5125cad",
+      "name": "Log Failure to Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        416,
+        80
+      ],
+      "retryOnFail": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "PvO6nN1632GUvNOA",
+          "name": "Google Sheets account"
+        }
+      },
+      "notes": "Handles: FORM_NOT_FOUND, BOT_PROTECTION, SCRAPE_ERROR from the IF node false branch"
+    },
+    {
+      "parameters": {
+        "unit": "seconds"
+      },
+      "id": "97760eae-80f6-406e-9d53-98f46943c6dc",
+      "name": "Wait 5 min (Rate Limited)",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1,
+      "position": [
+        496,
+        -128
+      ],
+      "webhookId": "d540c1b2-9eac-4c9e-90c6-8941c4fde286",
+      "notes": "After wait, loop back to Step 1 for retry. Wire manually."
+    },
+    {
+      "parameters": {
+        "operation": "text",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        -2080,
+        -16
+      ],
+      "id": "57020c2f-e3ee-481e-82ec-b1868e18da10",
+      "name": "Extract from File"
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": "",
+          "cachedResultUrl": ""
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        -2288,
+        -16
+      ],
+      "id": "225d320e-368f-4648-b536-1637ceb80c69",
+      "name": "Download file"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get the raw text containing all URLs\nconst rawData = $input.first().json.data || '';\n\n// Split by newlines, trim whitespace, and ignore blank lines\nconst urls = rawData\n  .split(/\\r?\\n/)\n  .map(url => url.trim())\n  .filter(url => url.length > 0);\n\n// Return each URL as a separate item\nreturn urls.map(url => ({\n  json: { url }\n}));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1888,
+        -16
+      ],
+      "id": "35612e0b-1a58-47ef-80d8-560adfd5bf2d",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "7c82e13f-9167-4f21-9f78-9047f13a6742",
+      "name": "Loop Over URLs",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        -1504,
+        -16
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "29256cff-e299-4ddb-ae3b-93fa3bcd8f33",
+              "name": "=url",
+              "value": "={{ $json.target_url }}",
+              "type": "string"
+            },
+            {
+              "id": "c0e5181d-6cea-4aee-b0e1-b92ea9b70b8b",
+              "name": "first_name",
+              "value": "john",
+              "type": "string"
+            },
+            {
+              "id": "e70c1277-e730-4184-a997-3554785c018f",
+              "name": "last_name",
+              "value": "smith",
+              "type": "string"
+            },
+            {
+              "id": "790c51e1-75b7-4c15-9390-a421e7fb8743",
+              "name": "email",
+              "value": "john@smithroofing.com",
+              "type": "string"
+            },
+            {
+              "id": "e6e789a2-b19c-4944-a813-6a2d9db5b1f5",
+              "name": "phone",
+              "value": "+1 555 123 4567",
+              "type": "string"
+            },
+            {
+              "id": "240f2286-3ec7-4879-80aa-ed3c0ee6e2af",
+              "name": "company",
+              "value": "Smith Roofing LLC",
+              "type": "string"
+            },
+            {
+              "id": "506e012c-f21c-4b6f-a0df-37c5b1c0e078",
+              "name": "message_template",
+              "value": "Hi, I came across your website and would love to connect about potential collaboration opportunities.",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        -832,
+        -112
+      ],
+      "id": "12fb824d-33a7-4045-8dc9-fe4f51124dad",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        -1280,
+        80
+      ],
+      "id": "24ab7e01-0851-4bc7-8ccc-fc733e0d3a9e",
+      "name": "Wait",
+      "webhookId": "624194ee-397f-4283-aae6-bb3d8e10883a"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -2496,
+        -16
+      ],
+      "id": "a21ef405-6ee9-4f57-bf22-a5ff2fb9cfac",
+      "name": "When clicking ‘Execute workflow’"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Step 1: Scrape Form": {
+      "main": [
+        [
+          {
+            "node": "Form Found?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Form Found?": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Failure to Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Step 2: LLM Field Mapping": {
+      "main": [
+        [
+          {
+            "node": "Parse LLM JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse LLM JSON": {
+      "main": [
+        [
+          {
+            "node": "Step 3: Submit Form",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Step 3: Submit Form": {
+      "main": [
+        [
+          {
+            "node": "Route by Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by Status": {
+      "main": [
+        [
+          {
+            "node": "Log Success to Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Success to Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait 5 min (Rate Limited)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Failure to Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download file": {
+      "main": [
+        [
+          {
+            "node": "Extract from File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract from File": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Loop Over URLs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over URLs": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Wait",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "Step 2: LLM Field Mapping",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Success to Sheets": {
+      "main": [
+        [
+          {
+            "node": "Loop Over URLs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Failure to Sheets": {
+      "main": [
+        [
+          {
+            "node": "Loop Over URLs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 5 min (Rate Limited)": {
+      "main": [
+        [
+          {
+            "node": "Loop Over URLs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait": {
+      "main": [
+        [
+          {
+            "node": "Step 1: Scrape Form",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Download file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "4e35cffd-2b2c-4674-9fdc-f1dd18b2f799",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "6ca1e73b245c08151f6275f536f7f611d9ef98d6cf124e0885b1d6862952cbdd"
+  },
+  "nodeGroups": [],
+  "id": "59alNgvs08omD0rO",
+  "tags": []
+}
