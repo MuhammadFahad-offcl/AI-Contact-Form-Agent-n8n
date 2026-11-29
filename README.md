@@ -29,7 +29,7 @@ flowchart TD
 
 1. **Ingest:** downloads a text file of URLs (one per line) from Google Drive and turns each line into an item.
 2. **Scrape (form service):** asks the form service for the page's form fields and which are required. If no form is found, the URL is logged as a failure.
-3. **Map (LLM):** sends the fields and your sender details to OpenAI (`gpt-4o-mini`) and asks for a JSON object of field values. A code step strips any Markdown the model wraps around it so the JSON parses.
+3. **Map (LLM):** sends the fields and your sender details to OpenAI and asks for a JSON object of field values. A code step strips any Markdown the model wraps around it so the JSON parses.
 4. **Submit (form service):** submits the mapped values and returns a status.
 5. **Route and log:** confirmed and uncertain submissions go to the success log (so you can review the uncertain ones), failures go to the failure log, and rate-limited sites trigger a pause before the loop continues.
 
@@ -55,7 +55,7 @@ flowchart TD
 
 1. **Import** `AI Contact Form Outreach.json` into n8n (Workflows, Import from File).
 2. **Point the HTTP nodes at your form service:** set the URL in **Step 1: Scrape Form** and **Step 3: Submit Form**.
-3. **Connect credentials:** OpenAI in **Step 2: LLM Field Mapping**, Google Drive in **Download file**, Google Sheets in both logging nodes.
+3. **Connect credentials:** OpenAI in **Step 2: LLM Field Mapping**, where you also pick the model (it was designed around `gpt-4o-mini`, which only needs a small summary of each form), Google Drive in **Download file**, Google Sheets in both logging nodes.
 4. **Choose the files:** select your URL list in **Download file**, and your spreadsheet and a tab (for example `Form Submission Log`) in **Log Success to Sheets** and **Log Failure to Sheets**. Map the columns you want to record.
 5. **Set the sender details** (first and last name, email, phone, company, message template) in the **Edit Fields** node.
 6. **Set the delays.** The **Wait** node spaces out the sites and **Wait 5 min (Rate Limited)** pauses after a rate limit. Adjust both to suit the sites you contact.
@@ -67,7 +67,7 @@ No credentials or sheet IDs are stored in this repo.
 
 - It depends on a form service you must supply, so it cannot run on its own.
 - The LLM writes the field values. Review a batch of results before sending at scale.
-- There is no error workflow, so an unexpected failure in the form service stops the run. Add one before running unattended.
+- Several nodes retry on failure, but there is no error workflow, so a persistent failure in the form service stops the run. Add one before running unattended.
 - Only text contact forms are handled. Sites behind bot protection are logged as failures and skipped.
 
 ## Responsible use
