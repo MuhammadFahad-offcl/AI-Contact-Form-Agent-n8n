@@ -316,7 +316,6 @@
       "retryOnFail": true,
       "credentials": {
         "googleSheetsOAuth2Api": {
-          "id": "PvO6nN1632GUvNOA",
           "name": "Google Sheets account"
         }
       },
@@ -334,7 +333,6 @@
         496,
         -128
       ],
-      "webhookId": "d540c1b2-9eac-4c9e-90c6-8941c4fde286",
       "notes": "After wait, loop back to Step 1 for retry. Wire manually."
     },
     {
@@ -467,8 +465,7 @@
         80
       ],
       "id": "24ab7e01-0851-4bc7-8ccc-fc733e0d3a9e",
-      "name": "Wait",
-      "webhookId": "624194ee-397f-4283-aae6-bb3d8e10883a"
+      "name": "Wait"
     },
     {
       "parameters": {},
@@ -697,8 +694,7 @@
   },
   "versionId": "4e35cffd-2b2c-4674-9fdc-f1dd18b2f799",
   "meta": {
-    "templateCredsSetupCompleted": true,
-    "instanceId": "6ca1e73b245c08151f6275f536f7f611d9ef98d6cf124e0885b1d6862952cbdd"
+    "templateCredsSetupCompleted": true
   },
   "nodeGroups": [],
   "id": "59alNgvs08omD0rO",
